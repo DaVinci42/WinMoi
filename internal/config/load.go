@@ -87,6 +87,9 @@ func Load(opts LoadOptions) (*LoadedConfig, error) {
 	if manifest.ConfigRepo.ConfigsDir == "" {
 		manifest.ConfigRepo.ConfigsDir = "configs"
 	}
+	if manifest.ConfigRepo.BucketDir == "" {
+		manifest.ConfigRepo.BucketDir = "bucket"
+	}
 
 	configRepoDir := manifestDir
 	if manifest.ConfigRepo.LocalPath != "" {
@@ -173,6 +176,14 @@ func (c *LoadedConfig) ResolveSource(from string) string {
 		return filepath.Clean(expanded)
 	}
 	return filepath.Clean(filepath.Join(c.ConfigRepoDir, expanded))
+}
+
+func (c *LoadedConfig) BucketDir() string {
+	dir := c.Manifest.ConfigRepo.BucketDir
+	if dir == "" {
+		dir = "bucket"
+	}
+	return c.ResolveSource(dir)
 }
 
 func (c *LoadedConfig) Validate() error {

@@ -14,21 +14,24 @@ import (
 
 func newUpdateCmd(g *GlobalOptions) *cobra.Command {
 	var (
-		only       string
-		updateAll  bool
-		doClean    bool
-		keep       int
-		onConflict string
+		only         string
+		manifestOnly bool
+		updateAll    bool
+		doClean      bool
+		noClean      bool
+		keep         int
+		onConflict   string
 	)
 
 	cmd := &cobra.Command{
-		Use:   "update",
-		Short: "Update Scoop packages, config_repo, links, and upstream skills",
+		Use:     "update",
+		Aliases: []string{"up"},
+		Short:   "Update private bucket, Scoop packages, config_repo, links, skills, and clean up",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			switch only {
-			case "", "pkg", "skills":
+			case "", "bucket", "pkg", "skills":
 			default:
-				return exitcode.Configf("invalid --only value %q (expected pkg|skills)", only)
+				return exitcode.Configf("invalid --only value %q (expected bucket|pkg|skills)", only)
 			}
 
 			cfg, cleanup, err := g.loadConfig()
@@ -49,8 +52,31 @@ func newUpdateCmd(g *GlobalOptions) *cobra.Command {
 				mgr := scoop.NewManager(cfg.ScoopRoot, r, out)
 				var failures []string
 
+				if only == "" || only == "bucket" {
+					bucketDir := cfg.BucketDir()
+					bRep, err := mgr.UpdatePrivateBucket(ctx, bucketDir)
+					if err != nil {
+						failures = append(failures, fmt.Sprintf("private bucket: %v", err))
+					}
+					for k, ferr := range bRep.Failed {
+						failures = append(failures, fmt.Sprintf("bucket %s: %v", k, ferr))
+					}
+					if !bRep.Skipped {
+						if len(bRep.Updated) > 0 {
+							fmt.Fprintf(out, "private bucket updated (%d): %s\n", len(bRep.Updated), strings.Join(bRep.Updated, ", "))
+							fmt.Fprintf(out, "hint: review and commit/push changes in %s when ready\n", bucketDir)
+						} else if err == nil && len(bRep.Failed) == 0 {
+							fmt.Fprintf(out, "private bucket: checked %d manifest(s), up to date\n", len(bRep.Checked))
+						}
+					}
+				}
+
 				if only == "" || only == "pkg" {
-					uRep, err := mgr.Update(ctx, cfg.Manifest.Packages, updateAll)
+					allPkgs := !manifestOnly
+					if cmd.Flags().Changed("all") && !manifestOnly {
+						allPkgs = updateAll
+					}
+					uRep, err := mgr.Update(ctx, cfg.Manifest.Packages, allPkgs)
 					if err != nil {
 						failures = append(failures, fmt.Sprintf("scoop update: %v", err))
 					}
@@ -90,12 +116,10 @@ func newUpdateCmd(g *GlobalOptions) *cobra.Command {
 					for k, ferr := range sRep.Failed {
 						failures = append(failures, fmt.Sprintf("skills %s: %v", k, ferr))
 					}
-					if sRep.UpstreamOutput != "" && !g.Verbose {
-						fmt.Fprint(out, sRep.UpstreamOutput)
-					}
 				}
 
-				if doClean {
+				shouldClean := !noClean && (only == "" || doClean)
+				if shouldClean {
 					keepN := keep
 					if keepN <= 0 {
 						keepN = cfg.Manifest.Clean.KeepVersions
@@ -129,10 +153,12 @@ func newUpdateCmd(g *GlobalOptions) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&only, "only", "", "Limit scope: pkg|skills")
-	cmd.Flags().BoolVar(&updateAll, "all", false, "Update all installed Scoop packages instead of manifest packages only")
-	cmd.Flags().BoolVar(&doClean, "clean", false, "Run scoop clean after updating")
-	cmd.Flags().IntVar(&keep, "keep", 0, "Override clean.keep_versions when --clean is set")
+	cmd.Flags().StringVar(&only, "only", "", "Limit scope: bucket|pkg|skills")
+	cmd.Flags().BoolVar(&manifestOnly, "manifest-only", false, "Update only Scoop packages declared in manifest.toml")
+	cmd.Flags().BoolVar(&updateAll, "all", true, "Update all installed Scoop packages (default true)")
+	cmd.Flags().BoolVar(&noClean, "no-clean", false, "Skip Scoop cleanup after updating")
+	cmd.Flags().BoolVar(&doClean, "clean", false, "Run Scoop cleanup even when --only is set")
+	cmd.Flags().IntVar(&keep, "keep", 0, "Override clean.keep_versions during cleanup")
 	cmd.Flags().StringVar(&onConflict, "on-conflict", linker.ConflictBackup, "Conflict strategy: backup|skip|overwrite")
 
 	return cmd

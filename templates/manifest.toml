@@ -9,15 +9,17 @@ name = "extras"
 
 [[scoop.buckets]]
 name = "winmoi"
-url = "https://github.com/davinci42/WinMoi.git"
+url = "https://github.com/DaVinci42/WinMoi.git"
 
 [env]
-XDG_CONFIG_HOME = "${USERPROFILE}/.config"
+XDG_CONFIG_HOME = "${USERPROFILE}\\.config"
+# WINMOI_REPO = "D:\\Documents\\win-conf" # lets you run winmoi from any directory without -c
 
 [config_repo]
 # url = "git@github.com:you/your-winmoi-config.git"
 local_path = "."
 branch = "main"
+# bucket_dir = "bucket" # optional private Scoop bucket checked during `winmoi up`
 
 # Standalone config links (not bound to a specific Scoop package)
 # [[links]]
@@ -30,6 +32,13 @@ branch = "main"
 name = "git"
 # links = [
 #   { from = "configs/git/.gitconfig", to = "~/.gitconfig", type = "symlink" },
+# ]
+
+# Example: directory junction for apps with atomic saves / live reload (add runtime ignores in .gitignore)
+# [[packages]]
+# name = "extras/windows-terminal"
+# links = [
+#   { from = "configs/windows-terminal", to = "${SCOOP_PERSIST}/windows-terminal/settings", type = "junction" },
 # ]
 
 [[packages]]
@@ -47,7 +56,7 @@ name = "winmoi/winmoi"
 [skills]
 local_dir = "agent/skills"
 validate = true
-tool = "npx skills"
+tool = "npx skills" # or "skills" if installed globally / via Scoop
 extra_args = ["-g", "-y"]
 upstream = [
   # "vercel-labs/agent-skills",

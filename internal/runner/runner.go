@@ -34,11 +34,12 @@ type Runner interface {
 type ExecRunner struct {
 	IsDryRun  bool
 	IsVerbose bool
+	IsQuiet   bool
 	Out       io.Writer
 	ErrOut    io.Writer
 }
 
-func New(dryRun, verbose bool, out, errOut io.Writer) *ExecRunner {
+func New(dryRun, verbose, quiet bool, out, errOut io.Writer) *ExecRunner {
 	if out == nil {
 		out = os.Stdout
 	}
@@ -48,6 +49,7 @@ func New(dryRun, verbose bool, out, errOut io.Writer) *ExecRunner {
 	return &ExecRunner{
 		IsDryRun:  dryRun,
 		IsVerbose: verbose,
+		IsQuiet:   quiet,
 		Out:       out,
 		ErrOut:    errOut,
 	}
@@ -77,6 +79,8 @@ func (r *ExecRunner) Run(ctx context.Context, cmd Command) (Result, error) {
 	var stdoutBuf, stderrBuf bytes.Buffer
 	if r.IsVerbose {
 		fmt.Fprintf(r.Out, "+ %s %s\n", cmd.Name, strings.Join(cmd.Args, " "))
+	}
+	if !r.IsQuiet {
 		execCmd.Stdout = io.MultiWriter(&stdoutBuf, r.Out)
 		execCmd.Stderr = io.MultiWriter(&stderrBuf, r.ErrOut)
 	} else {

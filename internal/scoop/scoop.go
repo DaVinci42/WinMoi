@@ -1,7 +1,9 @@
 package scoop
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -305,6 +307,95 @@ func prioritizeBasePackages(pkgs []config.PackageConfig) []config.PackageConfig 
 		return pi < pj
 	})
 	return out
+}
+
+type BucketUpdateReport struct {
+	Checked []string
+	Updated []string
+	Skipped bool
+	Failed  map[string]error
+}
+
+func (m *Manager) UpdatePrivateBucket(ctx context.Context, bucketDir string) (BucketUpdateReport, error) {
+	report := BucketUpdateReport{
+		Failed: make(map[string]error),
+	}
+	if strings.TrimSpace(bucketDir) == "" {
+		report.Skipped = true
+		return report, nil
+	}
+	entries, err := os.ReadDir(bucketDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			report.Skipped = true
+			return report, nil
+		}
+		return report, fmt.Errorf("read private bucket %s: %w", bucketDir, err)
+	}
+
+	manifests := make([]string, 0)
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if strings.EqualFold(filepath.Ext(e.Name()), ".json") {
+			manifests = append(manifests, e.Name())
+		}
+	}
+	if len(manifests) == 0 {
+		report.Skipped = true
+		return report, nil
+	}
+	sort.Strings(manifests)
+	report.Checked = manifests
+
+	before := make(map[string][]byte, len(manifests))
+	for _, name := range manifests {
+		raw, rerr := os.ReadFile(filepath.Join(bucketDir, name))
+		if rerr != nil {
+			report.Failed[name] = rerr
+			continue
+		}
+		before[name] = raw
+	}
+
+	checkverPath := filepath.Join(m.ScoopRoot, "apps", "scoop", "current", "bin", "checkver.ps1")
+	if !m.Runner.DryRun() {
+		if _, serr := os.Stat(checkverPath); serr != nil {
+			return report, fmt.Errorf("scoop checkver.ps1 not found at %s", checkverPath)
+		}
+	}
+
+	esc := func(s string) string { return strings.ReplaceAll(s, "'", "''") }
+	script := fmt.Sprintf("& '%s' -Dir '%s'", esc(checkverPath), esc(bucketDir))
+	if !m.Runner.DryRun() {
+		script += " -Update"
+	}
+
+	_, runErr := m.Runner.RunPowerShell(ctx, script, bucketDir)
+	if m.Runner.DryRun() {
+		return report, runErr
+	}
+
+	for _, name := range manifests {
+		after, rerr := os.ReadFile(filepath.Join(bucketDir, name))
+		if rerr != nil {
+			report.Failed[name] = rerr
+			continue
+		}
+		if !json.Valid(after) {
+			report.Failed[name] = fmt.Errorf("invalid JSON after checkver")
+			continue
+		}
+		if prev, ok := before[name]; ok && !bytes.Equal(prev, after) {
+			report.Updated = append(report.Updated, name)
+		}
+	}
+
+	if runErr != nil {
+		return report, fmt.Errorf("scoop checkver: %w", runErr)
+	}
+	return report, nil
 }
 
 type UpdateReport struct {

@@ -137,3 +137,107 @@ func TestCleanKeepVersionsAndCache(t *testing.T) {
 		t.Fatalf("expected %s to be kept", v2)
 	}
 }
+
+func TestUpdatePrivateBucketSkipsEmpty(t *testing.T) {
+	root := t.TempDir()
+	bucketDir := filepath.Join(t.TempDir(), "bucket")
+	_ = os.MkdirAll(bucketDir, 0o755)
+	_ = os.WriteFile(filepath.Join(bucketDir, ".gitkeep"), nil, 0o644)
+
+	fr := &fakeRunner{}
+	mgr := NewManager(root, fr, &bytes.Buffer{})
+
+	rep, err := mgr.UpdatePrivateBucket(context.Background(), bucketDir)
+	if err != nil {
+		t.Fatalf("UpdatePrivateBucket failed: %v", err)
+	}
+	if !rep.Skipped {
+		t.Fatalf("expected Skipped=true for empty bucket, got %+v", rep)
+	}
+	if len(fr.calls) != 0 {
+		t.Fatalf("expected no runner calls for empty bucket, got %d", len(fr.calls))
+	}
+}
+
+func TestUpdatePrivateBucketUpdatesAndValidatesJSON(t *testing.T) {
+	root := t.TempDir()
+	checkver := filepath.Join(root, "apps", "scoop", "current", "bin", "checkver.ps1")
+	_ = os.MkdirAll(filepath.Dir(checkver), 0o755)
+	_ = os.WriteFile(checkver, []byte("# mock checkver"), 0o644)
+
+	bucketDir := filepath.Join(t.TempDir(), "bucket")
+	_ = os.MkdirAll(bucketDir, 0o755)
+	fooPath := filepath.Join(bucketDir, "foo.json")
+	barPath := filepath.Join(bucketDir, "bar.json")
+	_ = os.WriteFile(fooPath, []byte(`{"version":"1.0.0"}`), 0o644)
+	_ = os.WriteFile(barPath, []byte(`{"version":"2.0.0"}`), 0o644)
+
+	fr := &fakeRunner{
+		onRun: func(cmd runner.Command) (runner.Result, error) {
+			if cmd.Name != "powershell.exe" {
+				t.Errorf("unexpected command %q (must not run git)", cmd.Name)
+			}
+			if !strings.Contains(cmd.Args[0], "-Update") {
+				t.Errorf("expected -Update in checkver script, got %q", cmd.Args[0])
+			}
+			_ = os.WriteFile(fooPath, []byte(`{"version":"1.1.0"}`), 0o644)
+			return runner.Result{}, nil
+		},
+	}
+	mgr := NewManager(root, fr, &bytes.Buffer{})
+
+	rep, err := mgr.UpdatePrivateBucket(context.Background(), bucketDir)
+	if err != nil {
+		t.Fatalf("UpdatePrivateBucket failed: %v", err)
+	}
+	if rep.Skipped {
+		t.Fatalf("expected Skipped=false")
+	}
+	if strings.Join(rep.Checked, ",") != "bar.json,foo.json" {
+		t.Fatalf("unexpected Checked: %v", rep.Checked)
+	}
+	if strings.Join(rep.Updated, ",") != "foo.json" {
+		t.Fatalf("unexpected Updated: %v", rep.Updated)
+	}
+	if len(rep.Failed) != 0 {
+		t.Fatalf("unexpected Failed: %v", rep.Failed)
+	}
+}
+
+func TestUpdatePrivateBucketDryRunAndInvalidJSON(t *testing.T) {
+	root := t.TempDir()
+	checkver := filepath.Join(root, "apps", "scoop", "current", "bin", "checkver.ps1")
+	_ = os.MkdirAll(filepath.Dir(checkver), 0o755)
+	_ = os.WriteFile(checkver, []byte("# mock checkver"), 0o644)
+
+	bucketDir := filepath.Join(t.TempDir(), "bucket")
+	_ = os.MkdirAll(bucketDir, 0o755)
+	badPath := filepath.Join(bucketDir, "bad.json")
+	_ = os.WriteFile(badPath, []byte(`{"version":"1.0.0"}`), 0o644)
+
+	// Dry-run must omit -Update
+	dryRunner := &fakeRunner{dryRun: true}
+	mgrDry := NewManager(root, dryRunner, &bytes.Buffer{})
+	if _, err := mgrDry.UpdatePrivateBucket(context.Background(), bucketDir); err != nil {
+		t.Fatalf("dry-run failed: %v", err)
+	}
+	if len(dryRunner.calls) != 1 || strings.Contains(dryRunner.calls[0].Args[0], "-Update") {
+		t.Fatalf("expected single checkver call without -Update, got %+v", dryRunner.calls)
+	}
+
+	// Corrupt JSON must be reported in Failed
+	badRunner := &fakeRunner{
+		onRun: func(_ runner.Command) (runner.Result, error) {
+			_ = os.WriteFile(badPath, []byte(`{invalid`), 0o644)
+			return runner.Result{}, nil
+		},
+	}
+	mgrBad := NewManager(root, badRunner, &bytes.Buffer{})
+	rep, err := mgrBad.UpdatePrivateBucket(context.Background(), bucketDir)
+	if err != nil {
+		t.Fatalf("unexpected top-level error: %v", err)
+	}
+	if _, ok := rep.Failed["bad.json"]; !ok {
+		t.Fatalf("expected invalid JSON failure for bad.json, got %+v", rep.Failed)
+	}
+}

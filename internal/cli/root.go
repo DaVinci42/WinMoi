@@ -23,6 +23,7 @@ type GlobalOptions struct {
 	ConfigPath string
 	Profile    string
 	Verbose    bool
+	Quiet      bool
 	DryRun     bool
 	StatePath  string
 	LockPath   string
@@ -40,9 +41,10 @@ func NewRootCmd() *cobra.Command {
 	}
 
 	pf := cmd.PersistentFlags()
-	pf.StringVarP(&opts.ConfigPath, "config", "c", "manifest.toml", "Path or URL to manifest.toml")
+	pf.StringVarP(&opts.ConfigPath, "config", "c", "", "Path or URL to manifest.toml (default: $WINMOI_CONFIG, $WINMOI_REPO/manifest.toml, or ./manifest.toml)")
 	pf.StringVar(&opts.Profile, "profile", "", "Filter packages, buckets, and links by profile tag")
-	pf.BoolVarP(&opts.Verbose, "verbose", "v", false, "Stream child process output in real time")
+	pf.BoolVarP(&opts.Verbose, "verbose", "v", false, "Print executed commands before running")
+	pf.BoolVarP(&opts.Quiet, "quiet", "q", false, "Suppress real-time child process output")
 	pf.BoolVar(&opts.DryRun, "dry-run", false, "Preview actions without making changes")
 	pf.StringVar(&opts.StatePath, "state", "", "Override state.json path")
 	pf.StringVar(&opts.LockPath, "lock", "", "Override lock file path")
@@ -57,8 +59,21 @@ func NewRootCmd() *cobra.Command {
 	return cmd
 }
 
+func (g *GlobalOptions) resolveConfigPath() string {
+	if p := strings.TrimSpace(g.ConfigPath); p != "" {
+		return p
+	}
+	if p := strings.TrimSpace(os.Getenv("WINMOI_CONFIG")); p != "" {
+		return p
+	}
+	if repo := strings.TrimSpace(os.Getenv("WINMOI_REPO")); repo != "" {
+		return filepath.Join(repo, "manifest.toml")
+	}
+	return "manifest.toml"
+}
+
 func (g *GlobalOptions) loadConfig() (*config.LoadedConfig, func(), error) {
-	path := g.ConfigPath
+	path := g.resolveConfigPath()
 	cleanup := func() {}
 
 	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
@@ -136,5 +151,5 @@ func (g *GlobalOptions) withLock(fn func() error) error {
 }
 
 func (g *GlobalOptions) newRunner(cmd *cobra.Command) *runner.ExecRunner {
-	return runner.New(g.DryRun, g.Verbose, cmd.OutOrStdout(), cmd.ErrOrStderr())
+	return runner.New(g.DryRun, g.Verbose, g.Quiet, cmd.OutOrStdout(), cmd.ErrOrStderr())
 }

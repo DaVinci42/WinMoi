@@ -60,7 +60,7 @@ func newInitCmd(g *GlobalOptions) *cobra.Command {
 						Buckets: buckets,
 					},
 					Env: map[string]string{
-						"XDG_CONFIG_HOME": "${USERPROFILE}/.config",
+						"XDG_CONFIG_HOME": "${USERPROFILE}\\.config",
 					},
 					ConfigRepo: config.ConfigRepoConfig{
 						LocalPath: ".",
@@ -98,6 +98,22 @@ func newInitCmd(g *GlobalOptions) *cobra.Command {
 				fmt.Fprintf(out, "created %s\n", manifestPath)
 			}
 
+			bucketDir := filepath.Join(absDir, "bucket")
+			bucketGitkeep := filepath.Join(bucketDir, ".gitkeep")
+			if _, err := os.Stat(bucketDir); os.IsNotExist(err) {
+				if g.DryRun {
+					fmt.Fprintf(out, "[dry-run] write %s\n", bucketGitkeep)
+				} else {
+					if err := os.MkdirAll(bucketDir, 0o755); err != nil {
+						return err
+					}
+					if err := os.WriteFile(bucketGitkeep, nil, 0o644); err != nil {
+						return err
+					}
+					fmt.Fprintf(out, "created %s\n", bucketGitkeep)
+				}
+			}
+
 			if withSkill {
 				skillPath := filepath.Join(absDir, "agent", "skills", "winmoi-maintenance", "SKILL.md")
 				if g.DryRun {
@@ -117,7 +133,7 @@ func newInitCmd(g *GlobalOptions) *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&fromCurrent, "from-current", false, "Export currently installed Scoop buckets and packages")
-	cmd.Flags().BoolVar(&withSkill, "with-skill", false, "Generate built-in repository maintenance skill under skills/")
+	cmd.Flags().BoolVar(&withSkill, "with-skill", false, "Generate built-in repository maintenance skill under agent/skills/")
 	cmd.Flags().StringVar(&dir, "dir", ".", "Target directory for generated files")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing manifest.toml")
 

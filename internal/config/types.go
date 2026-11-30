@@ -40,6 +40,7 @@ type ConfigRepoConfig struct {
 	LocalPath  string `toml:"local_path,omitempty"`
 	Branch     string `toml:"branch,omitempty"`
 	ConfigsDir string `toml:"configs_dir,omitempty"`
+	BucketDir  string `toml:"bucket_dir,omitempty"`
 }
 
 type LinkConfig struct {
