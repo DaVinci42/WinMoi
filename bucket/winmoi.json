@@ -1,19 +1,19 @@
 {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/DaVinci42/WinMoi/releases/download/v0.1.0/winmoi_0.1.0_windows_amd64.zip",
+            "url": "https://github.com/DaVinci42/WinMoi/releases/download/v0.2.0/winmoi_0.2.0_windows_amd64.zip",
             "bin": [
                 "winmoi.exe"
             ],
-            "hash": "61b285ea69122f48b40bd73e26b70d19e4e5d57d55d8632146b22a31e73d38d0"
+            "hash": "ea27896dc6c9f3617735013593f0fbdc599387f83247acc68f0089907e458d18"
         },
         "arm64": {
-            "url": "https://github.com/DaVinci42/WinMoi/releases/download/v0.1.0/winmoi_0.1.0_windows_arm64.zip",
+            "url": "https://github.com/DaVinci42/WinMoi/releases/download/v0.2.0/winmoi_0.2.0_windows_arm64.zip",
             "bin": [
                 "winmoi.exe"
             ],
-            "hash": "4ca93af3b827547675aecefaacdc7b5c4e5f37cd0f5b41a8afce53d3f3f1ede0"
+            "hash": "6a38c7f452ba2df24a6c73097e575f0506f6be0cd9044e18f3061f9628f491c1"
         }
     },
     "homepage": "https://github.com/davinci42/WinMoi",
